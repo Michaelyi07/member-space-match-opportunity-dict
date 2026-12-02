@@ -2,7 +2,7 @@
 
 公开 GitHub 仓库（匿名可取回）：
 https://github.com/Michaelyi07/member-space-match-opportunity-dict
-Commit：`5c65608dbbe03af48d42166e160128ce845e96d5`（main 分支，2026-12-02 push）
+Commit：`ca9d0eff75be573e3d8f3015481596757ec94828`（main 分支，2026-12-02 push）
 
 3 条验收标准全部经机械化校验脚本断言，23/23 通过、退出码 0；脚本与原始输出已提交仓库。
 
@@ -90,6 +90,6 @@ SUMMARY: 23/23 checks passed
 ## 交付方式与仓库
 
 - 公开仓库：https://github.com/Michaelyi07/member-space-match-opportunity-dict
-- Commit：`5c65608dbbe03af48d42166e160128ce845e96d5`
+- Commit：`ca9d0eff75be573e3d8f3015481596757ec94828`
 - 访问性：open 仓库可匿名拉取；对应正文点名的每个文件均在 `git ls-files`/`contents` API 实查命中
 - 范围：$70 flat、一次交付、1 次修订；不含平台实现、不含真实数据、不含其他 S1-DD 工单
