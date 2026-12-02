@@ -11,3 +11,4 @@ dist/
 *.log
 scratch/
 delivery_brief.md
+evidence/submit_*.py

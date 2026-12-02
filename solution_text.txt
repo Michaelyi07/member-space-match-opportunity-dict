@@ -1,0 +1,95 @@
+# S1-DD-016 撮合商机字段字典与 5 阶段定义表 — 交付
+
+公开 GitHub 仓库（匿名可取回）：
+https://github.com/Michaelyi07/member-space-match-opportunity-dict
+Commit：`5c65608dbbe03af48d42166e160128ce845e96d5`（main 分支，2026-12-02 push）
+
+3 条验收标准全部经机械化校验脚本断言，23/23 通过、退出码 0；脚本与原始输出已提交仓库。
+
+## 交付物（仓库中逐项存在；xlsx + Markdown 双格式）
+
+| 交付物 | 文件 | 说明 |
+|---|---|---|
+| 字段字典 | `match_opportunity_field_dictionary.md` / `.xlsx` | 含订单点名 15 字段 + 平台统一八列。每行：字段 \| 类型 \| 长度 \| 必填 \| 敏感级 \| 脱敏 \| 枚举 \| 校验 \| 来源 \| 更新频率 |
+| 5 阶段定义表 | `match_opportunity_stage_dictionary.md` / `.xlsx` | 需求发布 → AI 匹配 → 员工跟进 → 线下对接 → 成交记录；每行 entry_condition + required_fields 均非空 |
+| 类别枚举 | `match_kind_enum.md` / `.xlsx` | `matched` / `attraction` 编码隔离，杜绝与 S1-DD-006 招商商机混用 |
+| 对比表 | `match_vs_attraction_comparison.md` | 13 个维度逐条区分撮合 vs 招商 |
+| 生成脚本 | `generate_xlsx.py` | 从 .md 源重新生成 4 个 .xlsx；修改 .md 后跑一遍即同步 |
+| 校验脚本 | `validate_dict.py` | 23 条断言（AC1×7 / AC2×6 / AC3×6 / 跨表×3 / 入口×1） |
+| 文档 | `README.md` `verification_log.md` | 对接点、AC ↔ 证据映射、真实命令+原始输出 |
+
+## 3 条 AC ↔ 证据映射
+
+### AC1：5 阶段每阶段显式 entry_condition + required_fields
+
+`match_opportunity_stage_dictionary.md` 恰有 5 行 stage code（需求发布/AI 匹配/员工跟进/线下对接/成交记录），与订单原文逐字一致；每行 `entry_condition（进入条件）` 与 `required_fields（本阶段必填字段）` 两列非空。机械化校验：AC1-a..AC1-g（断言表格行数、5 个 code 按序相等、每行两列非空、xlsx 同步打开读行数、跳步迁移集合不含 `demand_published → offline_meeting`）。全部 PASS。
+
+### AC2：金额默认空白 + 双方确认才记录 + 披露双方决定
+
+字段字典 `deal_amount_cents` 行：**BIGINT 整数分，默认 NULL**；其「校验规则」列写明 `both_confirmed=true` 否则拒绝写入并落审计 `amount_rejected_unconfirmed`。独立章节「成交金额披露规则」明确：**写入闸**（`both_confirmed`）与**披露闸**（`disclosure_consent`，需双方另签书面同意）是独立两道闸。阶段表 `deal_recorded` 行显式 `both_confirmed=true` 前提与 fail-closed 语义（行永不存在 `deal_amount_cents NOT NULL AND both_confirmed=false`）。机械化校验：AC2-a..AC2-f（三行字段在字典中、敏感级=L4、校验规则字面、阶段表前提、枚举 matched/attraction 隔离、模拟违反行被识别）。
+
+### AC3：与招商商机的区别
+
+字段字典§「与『招商商机』的本质区别」+ `match_vs_attraction_comparison.md`（13 维度）+ `match_kind_enum.md`：5 vs 7 阶段；会员对会员 (matched) vs 平台对潜客 (attraction)；金额默认 NULL 可选 vs `est_first_year_contract_value_cents` 必填；结果枚举 `deal/no_deal/on_hold` vs 含 `lost` 的招商枚举；`kind` discriminator 编码空间彻底隔离。机械化校验：AC3-a..AC3-f 全过。
+
+## 关键修正（独立审查提出，已落地并加锁）
+
+- 字段字典把「发布联系人」与「商机负责人」混为一谈会导致跨表矛盾：**拆分为 `publisher_contact_id`（需求方企业发布对接发起人）与 `owner_contact_id`（平台接单员工·商机负责人）两个字段**；双方字段含义、必填阶段、取值来源在字典与阶段表中语义一致。`validate_dict.py` 新增 X1/X2/X3 三条跨表断言，机制级防回归。
+
+## 机械化校验输出（实测）
+
+```cmd
+python validate_dict.py
+```
+
+```
+PASS | G0 文件齐全可解析 | field=3 stage=3 kind=1 cmp=1
+PASS | AC1-a 阶段定义表存在 2 张表格（总览+定义） | stage_md has 3 tables
+PASS | AC1-b 阶段表行数=5 | rows=5
+PASS | AC1-c 5 个 stage code 与订单原文逐字一致 | stages=['demand_published', 'ai_matched', 'staff_followup', 'offline_meeting', 'deal_recorded']
+PASS | AC1-d 每行 entry_condition 非空 | empty=[]
+PASS | AC1-e 每行 required_fields 非空 | empty=[]
+PASS | AC1-f stage xlsx 行数=5 | xlsx rows=5
+PASS | AC2-a 字段字典含 deal_amount_cents / both_confirmed / disclosure_consent 三行 | deal=True both=True disc=True
+PASS | AC2-b deal_amount_cents 敏感级=L4 | L4 in sensitivity col: **L4**
+PASS | AC2-c deal_amount_cents 校验规则含 默认NULL + both_confirmed=true 前提 | check-rule col mentions both
+PASS | AC2-d 阶段表 deal_recorded 行写明 both_confirmed=true 前提 + fail-closed | deal_recorded row text
+PASS | AC2-e match_kind 提供 matched/attraction 两枚举相互隔离 | codes=['matched', 'attraction']
+PASS | AC3-a 字段字典含『与招商商机的本质区别』章节 | section heading
+PASS | AC3-b 字段字典含 kind=matched / attraction 编码隔离说明 | kind discriminator
+PASS | AC3-c 对比表明确 5 阶段 vs 7 阶段 | stage counts present
+PASS | AC3-d 对比表明确会员对会员 vs 平台对潜客 | actor wording
+PASS | AC3-e 对比表明确金额可选(默认NULL) vs 必填(首年合同估值) | amount wording
+PASS | AC3-f 对比表含 kind 编码隔离行 | kind row
+PASS | AC2-f fail-closed 校验逻辑（模拟）：违反行必须触发拒绝 | deal_amount_cents NOT NULL + both_confirmed=false => must be rejected by CHECK
+PASS | AC1-g 跳步 demand_published → offline_meeting 不在合法迁移集合 | illegal jump must be rejected (modeled check)
+PASS | X1 字段字典同时含 publisher_contact_id 与 owner_contact_id（分字段） | publisher=True owner=True
+PASS | X2 demand_published 阶段必填 publisher_contact_id（非 owner） | demand_published required_fields=`entry_id`、`demand_org_id`、`publisher_contact_id`（需求方企业发布对接的发起人，非平台员工 followup 负责人）、`stage_entered_at_demand_published`
+PASS | X3 staff_followup 阶段必填 owner_contact_id（非 publisher） | staff_followup required_fields=`owner_contact_id`（平台接单员工，商机负责人）、`stage_entered_at_staff_followup`
+---
+SUMMARY: 23/23 checks passed
+```
+
+## 环境与版本
+
+* OS：Windows 10/11 64-bit
+* Python 3.13.12
+* openpyxl 3.1.5（xlsx 生成与解析）
+* 无数据库依赖 — 纯文档验证（AC 全部是文档明确性检查）
+
+## 统一技术约定已满足
+
+- Python 3.11+ ✓（3.13.12）
+- 业务表统一八列（id/org_id/site_id/created_at/created_by/updated_at/deleted_at 软删除）✓ — 字段字典「公共字段」节逐字匹配
+- 金额以「分」存整数 ✓ — `deal_amount_cents BIGINT` 写明「默认 NULL + 单位分」
+- 虚构测试数据 ✓ — 所有 UUID/企业/员工均用「虚构」前缀
+- 不出现客户名称 ✓ — 全文仅使用「客户」「会员空间平台」等代称
+- 依赖其他工单接口用 stub / mock 并在 README 写明对接点 ✓ — README§对接点列出 5 个跨工单对接合同（S1-DD-006、S1-DD-014、S3-TRK、S2-CRM、S1-DD-004）
+- 不引入向境外发送数据的第三方 SDK ✓ — 仅用 openpyxl 本地处理 xlsx
+
+## 交付方式与仓库
+
+- 公开仓库：https://github.com/Michaelyi07/member-space-match-opportunity-dict
+- Commit：`5c65608dbbe03af48d42166e160128ce845e96d5`
+- 访问性：open 仓库可匿名拉取；对应正文点名的每个文件均在 `git ls-files`/`contents` API 实查命中
+- 范围：$70 flat、一次交付、1 次修订；不含平台实现、不含真实数据、不含其他 S1-DD 工单
